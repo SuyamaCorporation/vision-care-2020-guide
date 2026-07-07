@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>20-20-20 アイケアルール</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  .ring-container { position: relative; width: 200px; height: 200px; }
+  .ring-svg { transform: rotate(-90deg); }
+  circle.track { fill: none; stroke: #1f2937; stroke-width: 10; }
+  circle.progress { fill: none; stroke: #10b981; stroke-width: 10; stroke-linecap: round; transition: stroke-dashoffset 1s linear; }
+  .timer-text { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); text-align: center; }
+
+  /* Break overlay */
+  #breakOverlay { position: fixed; inset: 0; background: rgba(5, 20, 40, 0.97); z-index: 100; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  .breath-circle { border-radius: 50%; background: radial-gradient(circle, #0ea5e9 0%, #0369a1 60%, #0c4a6e 100%); box-shadow: 0 0 40px #0ea5e980, 0 0 80px #0ea5e930; }
+  @keyframes breathe { 0%,100%{transform:scale(1); opacity:0.7} 50%{transform:scale(1.15); opacity:1} }
+  .breathe-anim { animation: breathe 3s ease-in-out infinite; }
+  @keyframes eyeRotate { 0%{transform:translate(0,0)} 25%{transform:translate(12px,0)} 50%{transform:translate(0,12px)} 75%{transform:translate(-12px,0)} 100%{transform:translate(0,0)} }
+  .eye-pupil { animation: eyeRotate 4s linear infinite; }
+  @keyframes blink { 0%,100%,45%{transform:scaleY(1)} 50%{transform:scaleY(0.05)} }
+  .blink-anim { animation: blink 3s ease-in-out infinite; }
+  @keyframes fadeIn { from{opacity:0;transform:translateY(10px)} to{opacity:1;transform:none} }
+  .fade-in { animation: fadeIn 0.4s ease; }
+  input[type=range] { accent-color: #10b981; }
+  .stat-card { background: #0f172a; border: 1px solid #1e293b; border-radius: 12px; padding: 12px; }
+</style>
+</head>
+<body class="bg-gray-950 text-gray-100 min-h-screen">
+
+<!-- Break Overlay -->
+<div id="breakOverlay" class="hidden">
+  <div class="text-center mb-8 fade-in">
+    <div class="text-6xl mb-3">👁️</div>
+    <h2 class="text-2xl font-bold text-cyan-300">20秒休憩タイム！</h2>
+    <p class="text-gray-300 mt-2">6メートル先 (約20フィート) を<br>ゆっくり見つめてください</p>
+  </div>
+
+  <!-- Breath Circle (represents looking far away) -->
+  <div id="breathCircle" class="breath-circle breathe-anim w-48 h-48 flex items-center justify-center mb-8">
+    <div class="text-white text-center">
+      <div class="text-5xl font-bold font-mono" id="breakCountdown">20</div>
+      <div class="text-xs text-blue-200 mt-1">秒</div>
+    </div>
+  </div>
+
+  <!-- Distance indicator -->
+  <div class="text-center mb-8">
+    <div class="flex items-center justify-center gap-4 text-gray-400 text-sm">
+      <span>あなた 👤</span>
+      <div class="flex items-center gap-1">
+        <div class="w-2 h-0.5 bg-cyan-600"></div>
+        <div class="w-8 h-0.5 bg-cyan-500 border-dashed border-t border-cyan-500"></div>
+        <div class="w-2 h-0.5 bg-cyan-600"></div>
+      </div>
+      <span>🌄 6m先</span>
+    </div>
+    <p class="text-gray-500 text-xs mt-2">目の筋肉をリラックスさせましょう</p>
+  </div>
+
+  <!-- Eye exercises toggle -->
+  <div id="eyeExercises" class="text-center mb-6">
+    <p class="text-gray-400 text-xs mb-3">目のエクセサイズ（任意）</p>
+    <div class="flex gap-4 justify-center">
+      <button onclick="startExercise('rotate')" class="bg-gray-800 hover:bg-gray-700 text-xs px-4 py-2 rounded-xl transition text-cyan-300">目を回す</button>
+      <button onclick="startExercise('blink')" class="bg-gray-800 hover:bg-gray-700 text-xs px-4 py-2 rounded-xl transition text-cyan-300">まばたき</button>
+    </div>
+    <div id="exerciseDisplay" class="mt-4"></div>
+  </div>
+
+  <button onclick="skipBreak()" class="bg-gray-800 hover:bg-gray-700 text-gray-400 text-sm px-6 py-2 rounded-xl transition">スキップ</button>
+</div>
+
+<!-- Main App -->
+<div class="max-w-4xl mx-auto px-4 py-8">
+  <div class="text-center mb-8">
+    <h1 class="text-3xl font-bold text-emerald-400 mb-1">20-20-20 アイケアルール</h1>
+    <p class="text-gray-400 text-sm">20分ごとに 20秒間 20フィート(6m)先を見て目を休めよう</p>
+  </div>
+
+  <div class="grid lg:grid-cols-3 gap-6">
+    <!-- Timer -->
+    <div class="lg:col-span-2">
+      <div class="bg-gray-900 rounded-2xl p-6 border border-gray-800 mb-4 flex flex-col items-center">
+        <!-- Ring -->
+        <div class="ring-container mb-4">
+          <svg class="ring-svg w-full h-full" viewBox="0 0 200 200">
+            <circle class="track" cx="100" cy="100" r="85"/>
+            <circle id="progressRing" class="progress" cx="100" cy="100" r="85"
+              stroke-dasharray="533.8" stroke-dashoffset="0"/>
+          </svg>
+          <div class="timer-text">
+            <div id="timerDisplay" class="text-4xl font-bold font-mono text-white">20:00</div>
+            <div id="timerLabel" class="text-xs text-gray-400 mt-1">次の休憩まで</div>
+          </div>
+        </div>
+
+        <!-- Controls -->
+        <div class="flex gap-4 mb-4">
+          <button onclick="toggleTimer()" id="startBtn" class="bg-emerald-600 hover:bg-emerald-500 text-white px-8 py-3 rounded-xl text-lg font-bold transition shadow-lg shadow-emerald-900/50" aria-label="スタート/ポーズ">▶ スタート</button>
+          <button onclick="resetTimer()" class="bg-gray-800 hover:bg-gray-700 text-gray-300 px-4 py-3 rounded-xl transition" aria-label="リセット">↺</button>
+        </div>
+
+        <div class="text-xs text-gray-600">スペースキー = スタート/ポーズ</div>
+      </div>
+
+      <!-- Settings -->
+      <div class="bg-gray-900 rounded-2xl p-5 border border-gray-800 mb-4">
+        <h2 class="font-semibold text-gray-200 mb-4">設定</h2>
+        <div class="space-y-3">
+          <div>
+            <label class="text-xs text-gray-400 flex justify-between mb-1"><span>作業インターバル</span><span class="text-emerald-400" id="intervalVal">20分</span></label>
+            <input type="range" id="intervalSlider" min="5" max="60" value="20" class="w-full" oninput="updateSettings()">
+          </div>
+          <div>
+            <label class="text-xs text-gray-400 flex justify-between mb-1"><span>休憩時間</span><span class="text-emerald-400" id="breakDurVal">20秒</span></label>
+            <input type="range" id="breakDurSlider" min="10" max="60" value="20" class="w-full" oninput="updateSettings()">
+          </div>
+          <div class="flex gap-4">
+            <label class="flex items-center gap-2 cursor-pointer text-sm"><input type="checkbox" id="soundEnabled" checked class="accent-emerald-500"> アラート音</label>
+            <label class="flex items-center gap-2 cursor-pointer text-sm"><input type="checkbox" id="notifEnabled" checked class="accent-emerald-500"> 通知</label>
+          </div>
+        </div>
+      </div>
+
+      <!-- Eye exercise animations -->
+      <div class="bg-gray-900 rounded-2xl p-5 border border-gray-800">
+        <h2 class="font-semibold text-gray-200 mb-4">目のエクセサイズ</h2>
+        <div class="grid grid-cols-2 gap-4">
+          <div class="text-center">
+            <h3 class="text-sm text-gray-300 mb-3">目を回す</h3>
+            <div class="flex items-center justify-center">
+              <svg width="80" height="80" viewBox="0 0 80 80">
+                <ellipse cx="40" cy="40" rx="34" ry="22" fill="#1f2937" stroke="#374151" stroke-width="2"/>
+                <ellipse cx="40" cy="40" rx="12" ry="12" fill="#0f172a" stroke="#1e3a5f" stroke-width="1"/>
+                <ellipse cx="40" cy="40" rx="7" ry="7" fill="#1e40af"/>
+                <g class="eye-pupil">
+                  <circle cx="40" cy="40" r="4" fill="#000"/>
+                  <circle cx="41.5" cy="38.5" r="1.2" fill="#ffffff60"/>
+                </g>
+              </svg>
+            </div>
+            <p class="text-xs text-gray-500 mt-2">目を時計回りに回す</p>
+          </div>
+          <div class="text-center">
+            <h3 class="text-sm text-gray-300 mb-3">意識的まばたき</h3>
+            <div class="flex items-center justify-center">
+              <svg width="80" height="80" viewBox="0 0 80 80" class="blink-anim" style="transform-origin: 40px 40px;">
+                <ellipse cx="40" cy="40" rx="34" ry="22" fill="#1f2937" stroke="#374151" stroke-width="2"/>
+                <ellipse cx="40" cy="40" rx="12" ry="12" fill="#0f172a" stroke="#1e3a5f" stroke-width="1"/>
+                <ellipse cx="40" cy="40" rx="7" ry="7" fill="#1e40af"/>
+                <circle cx="40" cy="40" r="4" fill="#000"/>
+                <circle cx="41.5" cy="38.5" r="1.2" fill="#ffffff60"/>
+              </svg>
+            </div>
+            <p class="text-xs text-gray-500 mt-2">ゆっくり目を閉じる×開く</p>
+          </div>
+        </div>
+        <div class="mt-4 bg-gray-800 rounded-xl p-3 text-xs text-gray-300 leading-relaxed">
+          <strong class="text-emerald-400">ヒント:</strong> 画面を見続けると自然なまばたき回数が減少します（通常15〜20回/分 → 画面注視時5〜7回/分）。意識的に行いましょう。
+        </div>
+      </div>
+    </div>
+
+    <!-- Stats -->
+    <div class="lg:col-span-1 space-y-4">
+      <div class="bg-gray-900 rounded-2xl p-5 border border-gray-800">
+        <h2 class="font-semibold text-gray-200 mb-4">本日の統計</h2>
+        <div class="space-y-3">
+          <div class="stat-card">
+            <div class="text-2xl font-bold text-emerald-400" id="breaksTaken">0</div>
+            <div class="text-xs text-gray-500">取得した休憩</div>
+          </div>
+          <div class="stat-card">
+            <div class="text-2xl font-bold text-cyan-400" id="screenTimeDisplay">0分</div>
+            <div class="text-xs text-gray-500">画面時間（本日）</div>
+          </div>
+          <div class="stat-card">
+            <div class="text-2xl font-bold text-violet-400" id="sessionCount">0</div>
+            <div class="text-xs text-gray-500">完了セッション</div>
+          </div>
+          <div class="stat-card">
+            <div class="text-2xl font-bold text-yellow-400" id="streakCount">0</div>
+            <div class="text-xs text-gray-500">連続取得記録</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="bg-gray-900 rounded-2xl p-5 border border-gray-800">
+        <h2 class="font-semibold text-gray-200 mb-3">20-20-20 ルールとは</h2>
+        <div class="space-y-2 text-xs text-gray-300 leading-relaxed">
+          <div class="flex gap-2 items-start"><span class="text-emerald-400 font-bold text-base mt-0.5">20</span><span>分 ごとに画面から目を離す</span></div>
+          <div class="flex gap-2 items-start"><span class="text-emerald-400 font-bold text-base mt-0.5">20</span><span>秒 間、遠くを見続ける</span></div>
+          <div class="flex gap-2 items-start"><span class="text-emerald-400 font-bold text-base mt-0.5">20</span><span>フィート(約6m)先を見る</span></div>
+        </div>
+        <div class="mt-3 text-xs text-gray-500">
+          このルールは眼科医のジェフリー・アンシェル医師が提唱。毛様体筋の緊張を緩和し、デジタル眼精疲労（CVS）を軽減します。
+        </div>
+      </div>
+
+      <div class="bg-gray-900 rounded-2xl p-5 border border-gray-800">
+        <h2 class="font-semibold text-gray-200 mb-3">今日の休憩ログ</h2>
+        <div id="breakLog" class="space-y-1 max-h-48 overflow-y-auto">
+          <p class="text-gray-500 text-xs">休憩ログはまだありません</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const CIRCUMFERENCE = 2 * Math.PI * 85;
+
+let workMinutes = 20;
+let breakSeconds = 20;
+let totalSeconds = workMinutes * 60;
+let elapsed = 0;
+let running = false;
+let interval = null;
+let totalScreenSeconds = 0;
+let breaksTaken = 0;
+let sessions = 0;
+let streak = 0;
+let breakInterval = null;
+let breakElapsed = 0;
+let breakLog = [];
+
+// Load from localStorage
+function loadStats() {
+  const today = new Date().toLocaleDateString('ja-JP');
+  const saved = JSON.parse(localStorage.getItem('eyecareStats') || '{}');
+  if (saved.date === today) {
+    breaksTaken = saved.breaks || 0;
+    totalScreenSeconds = saved.screenSec || 0;
+    sessions = saved.sessions || 0;
+    streak = saved.streak || 0;
+    breakLog = saved.log || [];
+  }
+  updateStats();
+  renderLog();
+}
+
+function saveStats() {
+  const today = new Date().toLocaleDateString('ja-JP');
+  localStorage.setItem('eyecareStats', JSON.stringify({
+    date: today, breaks: breaksTaken, screenSec: totalScreenSeconds, sessions, streak, log: breakLog
+  }));
+}
+
+function updateSettings() {
+  workMinutes = parseInt(document.getElementById('intervalSlider').value);
+  breakSeconds = parseInt(document.getElementById('breakDurSlider').value);
+  document.getElementById('intervalVal').textContent = workMinutes + '分';
+  document.getElementById('breakDurVal').textContent = breakSeconds + '秒';
+  totalSeconds = workMinutes * 60;
+  if (!running) { elapsed = 0; updateDisplay(); }
+}
+
+function toggleTimer() {
+  if (running) {
+    clearInterval(interval);
+    running = false;
+    document.getElementById('startBtn').textContent = '▶ スタート';
+  } else {
+    running = true;
+    document.getElementById('startBtn').textContent = '⏸ ポーズ';
+    interval = setInterval(tick, 1000);
+  }
+}
+
+function resetTimer() {
+  clearInterval(interval);
+  running = false;
+  elapsed = 0;
+  document.getElementById('startBtn').textContent = '▶ スタート';
+  updateDisplay();
+}
+
+function tick() {
+  elapsed++;
+  totalScreenSeconds++;
+  if (elapsed >= totalSeconds) {
+    clearInterval(interval);
+    running = false;
+    sessions++;
+    triggerBreak();
+  }
+  updateDisplay();
+  updateStats();
+  if (elapsed % 30 === 0) saveStats();
+}
+
+function updateDisplay() {
+  const remaining = totalSeconds - elapsed;
+  const m = Math.floor(remaining / 60);
+  const s = remaining % 60;
+  document.getElementById('timerDisplay').textContent = `${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+  const pct = elapsed / totalSeconds;
+  document.getElementById('progressRing').style.strokeDashoffset = CIRCUMFERENCE * (1 - pct);
+}
+
+function updateStats() {
+  document.getElementById('breaksTaken').textContent = breaksTaken;
+  const min = Math.floor(totalScreenSeconds / 60);
+  document.getElementById('screenTimeDisplay').textContent = min >= 60 ? `${Math.floor(min/60)}時間${min%60}分` : `${min}分`;
+  document.getElementById('sessionCount').textContent = sessions;
+  document.getElementById('streakCount').textContent = streak;
+}
+
+function triggerBreak() {
+  // Sound alert
+  if (document.getElementById('soundEnabled').checked) {
+    beep(660, 0.3, 0.4);
+    setTimeout(() => beep(880, 0.2, 0.3), 350);
+  }
+  // Notification
+  if (document.getElementById('notifEnabled').checked) {
+    sendNotif('目を休めましょう！', `${workMinutes}分経過。6m先を${breakSeconds}秒見てください。`);
+  }
+
+  showBreakOverlay();
+}
+
+function showBreakOverlay() {
+  document.getElementById('breakOverlay').classList.remove('hidden');
+  breakElapsed = 0;
+  document.getElementById('breakCountdown').textContent = breakSeconds;
+  breakInterval = setInterval(breakTick, 1000);
+}
+
+function breakTick() {
+  breakElapsed++;
+  const remaining = breakSeconds - breakElapsed;
+  document.getElementById('breakCountdown').textContent = remaining;
+  if (breakElapsed >= breakSeconds) {
+    clearInterval(breakInterval);
+    endBreak(true);
+  }
+}
+
+function skipBreak() {
+  clearInterval(breakInterval);
+  endBreak(false);
+}
+
+function endBreak(completed) {
+  document.getElementById('breakOverlay').classList.add('hidden');
+  document.getElementById('exerciseDisplay').innerHTML = '';
+  if (completed) {
+    breaksTaken++;
+    streak++;
+    const t = new Date().toLocaleTimeString('ja-JP', { hour:'2-digit', minute:'2-digit' });
+    breakLog.unshift({ time: t, duration: breakSeconds });
+    if (breakLog.length > 20) breakLog.pop();
+    renderLog();
+    beep(440, 0.15, 0.2);
+  } else {
+    streak = 0;
+  }
+  elapsed = 0;
+  document.getElementById('startBtn').textContent = '▶ スタート';
+  updateDisplay();
+  updateStats();
+  saveStats();
+}
+
+function renderLog() {
+  const container = document.getElementById('breakLog');
+  if (breakLog.length === 0) { container.innerHTML = '<p class="text-gray-500 text-xs">休憩ログはまだありません</p>'; return; }
+  container.innerHTML = breakLog.map(e => `
+    <div class="flex justify-between text-xs bg-gray-800 rounded-lg px-3 py-1.5">
+      <span class="text-emerald-400">✓ 休憩完了</span>
+      <span class="text-gray-500">${e.time}</span>
+    </div>
+  `).join('');
+}
+
+function startExercise(type) {
+  const disp = document.getElementById('exerciseDisplay');
+  if (type === 'rotate') {
+    disp.innerHTML = `<div class="text-xs text-gray-300 mt-2">目をゆっくり時計回りに回してください<br><span class="text-cyan-400">上 → 右 → 下 → 左 → 上</span><br>3〜5回繰り返し</div>`;
+  } else {
+    disp.innerHTML = `<div class="text-xs text-gray-300 mt-2">目を<span class="text-cyan-400">ゆっくり</span>閉じる → 2秒保持 → ゆっくり開く<br>10回繰り返してください</div>`;
+  }
+}
+
+function beep(freq, dur, vol) {
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.connect(gain); gain.connect(ctx.destination);
+    osc.frequency.value = freq;
+    osc.type = 'sine';
+    gain.gain.setValueAtTime(vol, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + dur);
+    osc.start(); osc.stop(ctx.currentTime + dur);
+  } catch(e) {}
+}
+
+function sendNotif(title, body) {
+  if (!('Notification' in window)) return;
+  if (Notification.permission === 'granted') new Notification(title, { body, icon: '👁️' });
+  else if (Notification.permission !== 'denied') Notification.requestPermission().then(p => { if (p === 'granted') new Notification(title, { body }); });
+}
+
+document.addEventListener('keydown', e => {
+  if (e.key === ' ') { e.preventDefault(); toggleTimer(); }
+});
+
+if ('Notification' in window && Notification.permission === 'default') {
+  setTimeout(() => Notification.requestPermission(), 1500);
+}
+
+loadStats();
+updateDisplay();
+</script>
+</body>
+</html>
